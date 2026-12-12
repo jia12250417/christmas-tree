@@ -235,9 +235,11 @@
     { name: '冰蓝', hue: [186, 214], sat: [50, 82], light: [24, 52],
       garland: [190, 100, 82], ornaments: ['#ffffff', '#9be7ff', '#c9a7ff', '#ffe9a8'], glow: 'rgba(80,180,230,' },
     { name: '玫红', hue: [318, 350], sat: [52, 80], light: [26, 52],
-      garland: [330, 100, 84], ornaments: ['#ffffff', '#ffd166', '#ff7ab0', '#ffab5b'], glow: 'rgba(230,90,160,' }
+      garland: [330, 100, 84], ornaments: ['#ffffff', '#ffd166', '#ff7ab0', '#ffab5b'], glow: 'rgba(230,90,160,' },
+    { name: '暖金', hue: [26, 46], sat: [22, 46], light: [48, 74],
+      garland: [42, 100, 88], ornaments: ['#fff3d6', '#ffd166', '#ffb3c8', '#ffffff'], glow: 'rgba(255,190,120,' }
   ];
-  var themeIndex = 0;
+  var themeIndex = 3;
 
   /* ==================== 基础 ==================== */
   var cvs = document.getElementById('stage');
@@ -294,7 +296,7 @@
       TREE.needles.push({
         x: Math.cos(a) * rr, y: y + rand(-0.035, 0.035), z: Math.sin(a) * rr,
         r: rand(0.009, 0.019),
-        color: 'hsl(' + h.toFixed(0) + ',' + s.toFixed(0) + '%,' + Math.min(66, l).toFixed(0) + '%)',
+        color: 'hsl(' + h.toFixed(0) + ',' + s.toFixed(0) + '%,' + Math.min(78, l).toFixed(0) + '%)',
         dx: d.dx, dy: d.dy, dz: d.dz, mag: d.mag, phase: Math.random() * 6.28
       });
     }
@@ -401,8 +403,60 @@
     if (pc) pc.textContent = photoSrcs.length + ' / ' + MAX_PHOTOS;
   }
 
-  /* ==================== 雪 / 背景星 / 火花 ==================== */
+  /* ==================== 雪 / 背景星 / 光斑 / 星尘 / 火花 ==================== */
   var snow = [], bgStars = [], sparks = [];
+  var orbs = [], vortex = [], dust = [];
+  var DUST_PALETTE = ['rgba(255,238,200,', 'rgba(255,250,238,', 'rgba(255,205,225,', 'rgba(190,235,255,', 'rgba(255,214,140,'];
+  var ORB_PALETTE = ['rgba(58,214,192,', 'rgba(124,108,246,', 'rgba(255,111,174,', 'rgba(255,209,102,', 'rgba(74,168,255,'];
+
+  function initVortex() {
+    vortex.length = 0;
+    var n = Math.round(clamp((W * H) / 420, 1800, 3600));
+    for (var i = 0; i < n; i++) {
+      var t = Math.pow(Math.random(), 0.72);
+      var r = 0.22 + t * 3.35;
+      var arm = i % 3;
+      var th = arm * 2.0944 + r * 1.75 + rand(-0.34, 0.34);
+      vortex.push({
+        r: r, th: th,
+        y: BOTTOM - 0.02 + rand(-0.03, 0.06) + r * 0.004,
+        sz: rand(0.0045, 0.013) * (1 + 0.45 * (1 - t)),
+        c: DUST_PALETTE[(Math.random() * DUST_PALETTE.length) | 0],
+        tw: rand(0.6, 2.6), ph: Math.random() * 6.28
+      });
+    }
+  }
+
+  function initDust() {
+    dust.length = 0;
+    var n = W < 620 ? 110 : 190;
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * 6.283, rr = rand(0.3, 2.3);
+      dust.push({
+        x: Math.cos(a) * rr, z: Math.sin(a) * rr, y: rand(-1.1, 1.7),
+        sz: rand(0.004, 0.013), vy: rand(0.02, 0.09),
+        c: DUST_PALETTE[(Math.random() * DUST_PALETTE.length) | 0],
+        tw: rand(0.8, 3.0), ph: Math.random() * 6.28
+      });
+    }
+  }
+
+  function initOrbs() {
+    orbs.length = 0;
+    var n = W < 620 ? 3 : 4;
+    for (var i = 0; i < n; i++) {
+      orbs.push({
+        x: Math.random() * W,
+        y: -0.05 * H + Math.random() * H * 1.1,
+        r: Math.min(W, H) * rand(0.18, 0.38),
+        c: ORB_PALETTE[i % ORB_PALETTE.length],
+        ph: Math.random() * 6.28,
+        sp: rand(0.05, 0.17),
+        dr: rand(6, 22),
+        a: rand(0.03, 0.07)
+      });
+    }
+  }
 
   function initSnow() {
     snow.length = 0;
@@ -415,9 +469,11 @@
   }
   function initBgStars() {
     bgStars.length = 0;
+    var tints = ['#cfe6ff', '#ffffff', '#ffd9ec', '#d6e2ff', '#ffe9b8'];
     for (var i = 0; i < 110; i++) {
       bgStars.push({ x: Math.random() * W, y: Math.random() * H * 0.8, r: rand(0.3, 1.15),
-        phase: Math.random() * 6.28, speed: rand(0.4, 1.6), alpha: rand(0.15, 0.7) });
+        phase: Math.random() * 6.28, speed: rand(0.4, 1.6), alpha: rand(0.15, 0.7),
+        c: tints[i % tints.length] });
     }
   }
 
@@ -430,7 +486,7 @@
     var treePx = Math.min(H * 0.60, W * 0.78);
     S = treePx / 2.34;
     CX = W / 2; CY = H * 0.585;
-    initSnow(); initBgStars();
+    initSnow(); initBgStars(); initOrbs(); initVortex(); initDust();
   }
 
   /* ==================== 炸开状态 ==================== */
@@ -496,13 +552,72 @@
 
     ctx.clearRect(0, 0, W, H);
 
+    /* ---- 彩色光斑（背景炫彩） ---- */
+    ctx.globalCompositeOperation = 'lighter';
+    for (var ob = 0; ob < orbs.length; ob++) {
+      var orb = orbs[ob];
+      var ox = orb.x + Math.sin(time * orb.sp + orb.ph) * orb.dr * 2.2;
+      var oy = orb.y + Math.cos(time * orb.sp * 0.8 + orb.ph) * orb.dr * 1.4;
+      var pulseO = 0.72 + 0.28 * Math.sin(time * orb.sp * 2.4 + orb.ph);
+      var og = ctx.createRadialGradient(ox, oy, 0, ox, oy, orb.r);
+      og.addColorStop(0, orb.c + (orb.a * pulseO).toFixed(3) + ')');
+      og.addColorStop(0.45, orb.c + (orb.a * 0.42 * pulseO).toFixed(3) + ')');
+      og.addColorStop(1, orb.c + '0)');
+      ctx.fillStyle = og;
+      ctx.beginPath(); ctx.arc(ox, oy, orb.r, 0, 6.283); ctx.fill();
+    }
+
+    /* 底部彩色雾气 */
+    var hue = (time * 12) % 360;
+    var fog = ctx.createRadialGradient(CX, H * 1.02, 0, CX, H * 1.02, Math.max(W, H) * 0.72);
+    fog.addColorStop(0, 'hsla(' + hue.toFixed(0) + ',80%,58%,0.035)');
+    fog.addColorStop(0.5, 'hsla(' + ((hue + 60) % 360).toFixed(0) + ',80%,55%,0.015)');
+    fog.addColorStop(1, 'hsla(' + ((hue + 120) % 360).toFixed(0) + ',80%,55%,0)');
+    ctx.fillStyle = fog;
+    ctx.fillRect(0, H * 0.5, W, H * 0.5);
+
     /* 背景星 */
     ctx.globalCompositeOperation = 'lighter';
     for (var b = 0; b < bgStars.length; b++) {
       var st = bgStars[b];
       ctx.globalAlpha = st.alpha * (0.45 + 0.55 * Math.sin(time * st.speed + st.phase));
-      ctx.fillStyle = '#cfe6ff';
+      ctx.fillStyle = st.c;
       ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, 6.283); ctx.fill();
+    }
+
+    /* ---- 地面星尘涡旋（独立俯角，形成椭圆漩涡） ---- */
+    var VT = -0.46, sinVT = Math.sin(VT), cosVT = Math.cos(VT);
+    var GY = CY - BOTTOM * S;
+
+    /* 地面金色辉光 */
+    ctx.save();
+    ctx.translate(CX, GY);
+    ctx.scale(1, 0.4);
+    var gg = ctx.createRadialGradient(0, 0, 0, 0, 0, S * 2.6);
+    gg.addColorStop(0, 'rgba(255,208,140,0.13)');
+    gg.addColorStop(0.4, 'rgba(255,182,96,0.06)');
+    gg.addColorStop(1, 'rgba(255,170,80,0)');
+    ctx.fillStyle = gg;
+    ctx.beginPath(); ctx.arc(0, 0, S * 2.6, 0, 6.283); ctx.fill();
+    ctx.restore();
+
+    for (var v = 0; v < vortex.length; v++) {
+      var vp = vortex[v];
+      var spd = 0.42 / (0.45 + vp.r);
+      var va = vp.th + time * spd;
+      var vx0 = Math.cos(va) * vp.r, vz0 = Math.sin(va) * vp.r;
+      var pz = clamp(1 / (1 + vz0 * 0.16), 0.7, 1.15);
+      var vy2 = vp.y * cosVT - vz0 * sinVT;
+      var sx = CX + vx0 * pz * S;
+      var sy = GY - vy2 * pz * S;
+      if (sx < -60 || sx > W + 60 || sy < -60 || sy > H + 60) continue;
+      var depthT = clamp((vz0 + 3) / 6, 0, 1);
+      var twk = 0.5 + 0.5 * Math.sin(time * vp.tw + vp.ph);
+      var rim = 0.16 + 0.84 * Math.pow(clamp((vp.r - 0.45) / 3.0, 0, 1), 1.3);
+      var edgeFade = clamp((H + 40 - sy) / 160, 0, 1);
+      var vd = Math.max(1.1, vp.sz * 2 * S * pz);
+      ctx.globalAlpha = (0.16 + 0.70 * (1 - depthT)) * twk * rim * edgeFade;
+      ctx.drawImage(sprite(vp.c + '1)'), sx - vd / 2, sy - vd / 2, vd, vd);
     }
 
     /* 光晕 */
@@ -514,6 +629,20 @@
     ctx.globalAlpha = 1;
     ctx.fillStyle = halo;
     ctx.beginPath(); ctx.arc(CX, CY - S * 0.15, S * 1.55, 0, 6.283); ctx.fill();
+
+    /* 树左侧紫色 / 右侧青色补光，让光晕有彩度 */
+    var acc = 1 - 0.55 * sc;
+    var hl = ctx.createRadialGradient(CX - S * 0.62, CY + S * 0.12, 0, CX - S * 0.62, CY + S * 0.12, S * 0.95);
+    hl.addColorStop(0, 'rgba(150,95,255,' + (0.13 * acc).toFixed(3) + ')');
+    hl.addColorStop(1, 'rgba(150,95,255,0)');
+    ctx.fillStyle = hl;
+    ctx.beginPath(); ctx.arc(CX - S * 0.62, CY + S * 0.12, S * 0.95, 0, 6.283); ctx.fill();
+
+    var hr = ctx.createRadialGradient(CX + S * 0.66, CY - S * 0.1, 0, CX + S * 0.66, CY - S * 0.1, S * 0.9);
+    hr.addColorStop(0, 'rgba(60,220,220,' + (0.12 * acc).toFixed(3) + ')');
+    hr.addColorStop(1, 'rgba(60,220,220,0)');
+    ctx.fillStyle = hr;
+    ctx.beginPath(); ctx.arc(CX + S * 0.66, CY - S * 0.1, S * 0.9, 0, 6.283); ctx.fill();
 
     /* 地面光 */
     ctx.save();
@@ -613,6 +742,18 @@
     var starP = proj(0, 1.36 + sc * 0.35, 0);
     drawStar(starP.sx, starP.sy, S * 0.075 * starP.s * (1 + 0.1 * Math.sin(time * 2.3)), time * 0.25, 1 - 0.35 * sc);
 
+    /* ---- 漂浮星尘 ---- */
+    for (var du = 0; du < dust.length; du++) {
+      var dp = dust[du];
+      dp.y += dp.vy * dt;
+      if (dp.y > 1.9) { dp.y = -1.3; }
+      var dpr = proj(dp.x + Math.sin(time * 0.55 + dp.ph) * 0.1, dp.y, dp.z + Math.cos(time * 0.4 + dp.ph) * 0.1);
+      var dtk = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(time * dp.tw + dp.ph), 2);
+      var dsz = Math.max(1.2, dp.sz * 2 * S * dpr.s);
+      ctx.globalAlpha = 0.25 + 0.6 * dtk;
+      ctx.drawImage(sprite(dp.c + '1)'), dpr.sx - dsz / 2, dpr.sy - dsz / 2, dsz, dsz);
+    }
+
     /* 雪 */
     for (var n2 = 0; n2 < snow.length; n2++) {
       var sn = snow[n2];
@@ -703,6 +844,28 @@
     ctx.restore();
 
     return { x: e.sx, y: e.sy, w: w + pad * 2, h: h + pad * 2, index: p.index };
+  }
+
+  function ribbon(t, y0, amp, thick, color, freq, speed, alpha) {
+    var ph = t * speed;
+    ctx.beginPath();
+    var x, y;
+    for (x = -30; x <= W + 30; x += 26) {
+      y = y0 + Math.sin(x * freq + ph) * amp + Math.sin(x * freq * 0.42 + ph * 0.7) * amp * 0.45;
+      if (x <= -30) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    for (x = W + 30; x >= -30; x -= 26) {
+      y = y0 + thick + Math.sin(x * freq + ph) * amp + Math.sin(x * freq * 0.42 + ph * 0.7) * amp * 0.45;
+      ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    var g = ctx.createLinearGradient(0, y0 - amp * 1.6, 0, y0 + thick + amp * 1.6);
+    g.addColorStop(0, color + '0)');
+    g.addColorStop(0.45, color + alpha.toFixed(3) + ')');
+    g.addColorStop(0.75, color + (alpha * 0.55).toFixed(3) + ')');
+    g.addColorStop(1, color + '0)');
+    ctx.fillStyle = g;
+    ctx.fill();
   }
 
   function drawStar(cx, cy, r, rot, alpha) {
