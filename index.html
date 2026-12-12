@@ -683,8 +683,14 @@
       p = TREE.needles[i];
       var ik = introK(p.id);
       off = sc * p.mag + ik * p.im;
+      var ddx = p.dx, ddz = p.dz;
+      if (ik > 0.002) {
+        var sa = ik * 3.0, ca1 = Math.cos(sa), sa1 = Math.sin(sa);
+        ddx = p.dx * ca1 - p.dz * sa1;
+        ddz = p.dx * sa1 + p.dz * ca1;
+      }
       var wob = Math.sin(time * 1.05 + p.phase) * 0.05 * sc;
-      pr = proj(p.x + p.dx * off + wob, p.y + p.dy * off + Math.cos(time * 0.9 + p.phase) * 0.04 * sc + ik * 0.3, p.z + p.dz * off);
+      pr = proj(p.x + ddx * off + wob, p.y + p.dy * off + Math.cos(time * 0.9 + p.phase) * 0.04 * sc + ik * 0.3, p.z + ddz * off);
       var it = pool(items.length);
       it.kind = 0; it.d = pr.d; it.sx = pr.sx; it.sy = pr.sy; it.s = pr.s; it.r = p.r; it.c = p.color;
       it.ik = ik;
@@ -757,7 +763,13 @@
       var gp = TREE.garland[g];
       var gik = introK(gp.id);
       var goff = sc * gp.mag + gik * gp.im;
-      var gpr = proj(gp.x + gp.dx * goff, gp.y + gp.dy * goff + gik * 0.3, gp.z + gp.dz * goff);
+      var gdx = gp.dx, gdz = gp.dz;
+      if (gik > 0.002) {
+        var gsa = gik * 3.0, gca = Math.cos(gsa), gsa1 = Math.sin(gsa);
+        gdx = gp.dx * gca - gp.dz * gsa1;
+        gdz = gp.dx * gsa1 + gp.dz * gca;
+      }
+      var gpr = proj(gp.x + gdx * goff, gp.y + gp.dy * goff + gik * 0.3, gp.z + gdz * goff);
       var gdep = clamp((gpr.d + 1.3) / 2.6, 0, 1);
       var pulse = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(time * gp.speed + gp.phase), 2.2);
       var gd = gp.r * 2 * S * gpr.s * (1 + 0.5 * pulse) * (1 + 0.6 * gik);
