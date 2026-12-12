@@ -297,7 +297,8 @@
         x: Math.cos(a) * rr, y: y + rand(-0.035, 0.035), z: Math.sin(a) * rr,
         r: rand(0.009, 0.019),
         color: 'hsl(' + h.toFixed(0) + ',' + s.toFixed(0) + '%,' + Math.min(78, l).toFixed(0) + '%)',
-        dx: d.dx, dy: d.dy, dz: d.dz, mag: d.mag, phase: Math.random() * 6.28
+        dx: d.dx, dy: d.dy, dz: d.dz, mag: d.mag, phase: Math.random() * 6.28,
+        id: Math.random() * 0.85, im: rand(2.4, 5.2)
       });
     }
 
@@ -311,7 +312,8 @@
       TREE.garland.push({
         x: Math.cos(ang) * rad, y: yy, z: Math.sin(ang) * rad,
         r: rand(0.008, 0.014), phase: Math.random() * 6.28, speed: rand(1.2, 3.0),
-        dx: d2.dx, dy: d2.dy, dz: d2.dz, mag: d2.mag
+        dx: d2.dx, dy: d2.dy, dz: d2.dz, mag: d2.mag,
+        id: 0.15 + Math.random() * 0.6, im: rand(2.0, 4.2)
       });
     }
 
@@ -324,7 +326,8 @@
       TREE.ornaments.push({
         x: Math.cos(a3) * rr3, y: TOP - t3 * (TOP - BOTTOM), z: Math.sin(a3) * rr3,
         r: rand(0.016, 0.028), color: palette[k % palette.length], phase: Math.random() * 6.28,
-        dx: d3.dx, dy: d3.dy, dz: d3.dz, mag: d3.mag
+        dx: d3.dx, dy: d3.dy, dz: d3.dz, mag: d3.mag,
+        id: 0.35 + Math.random() * 0.55, im: rand(2.2, 4.4)
       });
     }
   }
@@ -389,7 +392,8 @@
           dx: Math.cos(sang) * sr, dy: sy, dz: Math.sin(sang) * sr,
           mag: rand(1.55, 2.15),
           tx: Math.cos(sang) * 1.28, ty: sy * 1.12, tz: Math.sin(sang) * 0.5,
-          phase: Math.random() * 6.28, index: idx
+          phase: Math.random() * 6.28, index: idx,
+          id: 0.3 + (idx / Math.max(1, n)) * 0.5, im: rand(1.9, 3.2)
         };
         var img = new Image();
         img.onload = function () { p.img = img; };
@@ -484,13 +488,24 @@
     cvs.style.width = W + 'px'; cvs.style.height = H + 'px';
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     var treePx = Math.min(H * 0.60, W * 0.78);
-    S = treePx / 2.34;
+    S = treePx / 2.12;
     CX = W / 2; CY = H * 0.585;
     initSnow(); initBgStars(); initOrbs(); initVortex(); initDust();
   }
 
   /* ==================== 炸开状态 ==================== */
   var scatterT = 0, scatterTarget = 0;
+
+  /* ==================== 开场：粒子汇聚成树 ==================== */
+  var INTRO_DUR = 3.6;
+  var introProg = 0, introBoom = 0, introBooms = false;
+
+  function introK(id) {
+    // 1 → 0：粒子从远处飞回树上，越早的越先到位
+    var ik = clamp((introProg - id * 0.42) / 0.58, 0, 1);
+    var e = 1 - ik;
+    return e * e;
+  }
 
   function toggleScatter() {
     scatterTarget = scatterTarget > 0.5 ? 0 : 1;
@@ -518,7 +533,7 @@
   }
 
   /* ==================== 投影 ==================== */
-  var focal = 4.6, camDist = 5.0, tilt = -0.10;
+  var focal = 3.05, camDist = 3.7, tilt = -0.17;
 
   function frameLoop(ts) {
     if (!frameLoop.last) frameLoop.last = ts;
@@ -534,6 +549,10 @@
       dragVel *= 0.94;
     }
     scatterT += (scatterTarget - scatterT) * clamp(dt * 3.4, 0, 1);
+
+    /* 开场汇聚进度 */
+    introProg = clamp((time - 0.35) / (INTRO_DUR - 0.35), 0, 1);
+    if (introBoom > 0) introBoom = Math.max(0, introBoom - dt * 1.15);
 
     var sc = scatterT;
     var sinA = Math.sin(angle), cosA = Math.cos(angle);
@@ -614,7 +633,7 @@
       var rim = 0.28 + 0.72 * Math.pow(clamp((vp.r - 0.40) / 2.4, 0, 1), 1.2);
       var edgeFade = clamp((H + 40 - sy) / 160, 0, 1);
       var vd = Math.max(1.4, vp.sz * 2 * S * pz);
-      ctx.globalAlpha = (0.30 + 0.62 * (1 - depthT)) * twk * rim * edgeFade;
+      ctx.globalAlpha = (0.30 + 0.62 * (1 - depthT)) * twk * rim * edgeFade * (0.25 + 0.75 * introProg);
       ctx.drawImage(sprite(vp.c + '1)'), sx - vd / 2, sy - vd / 2, vd, vd);
     }
 
@@ -662,33 +681,37 @@
 
     for (i = 0; i < TREE.needles.length; i++) {
       p = TREE.needles[i];
-      off = sc * p.mag;
+      var ik = introK(p.id);
+      off = sc * p.mag + ik * p.im;
       var wob = Math.sin(time * 1.05 + p.phase) * 0.05 * sc;
-      pr = proj(p.x + p.dx * off + wob, p.y + p.dy * off + Math.cos(time * 0.9 + p.phase) * 0.04 * sc, p.z + p.dz * off);
+      pr = proj(p.x + p.dx * off + wob, p.y + p.dy * off + Math.cos(time * 0.9 + p.phase) * 0.04 * sc + ik * 0.3, p.z + p.dz * off);
       var it = pool(items.length);
       it.kind = 0; it.d = pr.d; it.sx = pr.sx; it.sy = pr.sy; it.s = pr.s; it.r = p.r; it.c = p.color;
+      it.ik = ik;
       items.push(it);
     }
 
     for (i = 0; i < photos.length; i++) {
       p = photos[i];
+      var pik = introK(p.id);
       // 炸开时向预设的环形目标位置漂移，保证照片都留在画面里
-      var px = p.x * (1 - sc) + p.tx * sc + Math.sin(time * 0.6 + p.phase) * 0.05 * sc;
-      var py = p.y * (1 - sc) + p.ty * sc + Math.cos(time * 0.5 + p.phase) * 0.06 * sc;
-      var pz = p.z * (1 - sc) + p.tz * sc;
+      var px = p.x * (1 - sc) + p.tx * sc + p.dx * pik * p.im * 1.1 + Math.sin(time * 0.6 + p.phase) * 0.05 * sc;
+      var py = p.y * (1 - sc) + p.ty * sc + p.dy * pik * p.im * 1.1 + Math.cos(time * 0.5 + p.phase) * 0.06 * sc;
+      var pz = p.z * (1 - sc) + p.tz * sc + p.dz * pik * p.im * 1.1;
       pr = proj(px, py, pz);
       var it2 = pool(items.length);
-      it2.kind = 1; it2.d = pr.d; it2.sx = pr.sx; it2.sy = pr.sy; it2.s = pr.s;
+      it2.kind = 1; it2.d = pr.d; it2.sx = pr.sx; it2.sy = pr.sy; it2.s = pr.s; it2.ik = pik;
       it2.photo = p; it2.rot = Math.sin(angle * 0.8 + p.phase) * 0.06 + (sc > 0.02 ? Math.sin(time * 0.5 + p.phase) * 0.12 * sc : 0);
       items.push(it2);
     }
 
     for (i = 0; i < TREE.ornaments.length; i++) {
       p = TREE.ornaments[i];
-      off = sc * p.mag;
-      pr = proj(p.x + p.dx * off, p.y + p.dy * off, p.z + p.dz * off);
+      var oik = introK(p.id);
+      off = sc * p.mag + oik * p.im;
+      pr = proj(p.x + p.dx * off, p.y + p.dy * off + oik * 0.3, p.z + p.dz * off);
       var it3 = pool(items.length);
-      it3.kind = 2; it3.d = pr.d; it3.sx = pr.sx; it3.sy = pr.sy; it3.s = pr.s;
+      it3.kind = 2; it3.d = pr.d; it3.sx = pr.sx; it3.sy = pr.sy; it3.s = pr.s; it3.ik = oik;
       it3.o = p;
       items.push(it3);
     }
@@ -699,21 +722,26 @@
     for (var q = 0; q < items.length; q++) {
       var e = items[q];
       if (e.kind === 0) {
-        var d = e.r * 2 * S * e.s;
+        var ik0 = e.ik || 0;
+        var dep = clamp((e.d + 1.3) / 2.6, 0, 1);   /* 0=近 1=远 */
+        var d = e.r * 2 * S * e.s * (1 + 0.55 * ik0);
         if (d < 0.6) continue;
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.globalAlpha = (0.30 + 0.55 * Math.min(1, e.s / 1.25) * Math.min(1, d / 4)) * (1 - 0.25 * sc);
+        ctx.globalCompositeOperation = ik0 > 0.06 ? 'lighter' : 'source-over';
+        var a0 = (0.30 + 0.55 * Math.min(1, e.s / 1.25) * Math.min(1, d / 4)) * (1 - 0.25 * sc) * (1 - 0.42 * dep);
+        ctx.globalAlpha = clamp(a0 * (1 + 0.9 * ik0), 0, 1);
         ctx.drawImage(sprite(e.c), e.sx - d / 2, e.sy - d / 2, d, d);
       } else if (e.kind === 1) {
         var rect = drawPhoto(e);
         if (rect) hitRects.push(rect);
       } else {
         var op = e.o;
+        var oik = e.ik || 0;
+        var odep = clamp((e.d + 1.3) / 2.6, 0, 1);
         var od = op.r * 2 * S * e.s;
         var opulse = 0.55 + 0.45 * Math.sin(time * 1.7 + op.phase);
         var os = sprite(op.color);
         ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = (0.5 + 0.4 * opulse) * (1 - 0.3 * sc);
+        ctx.globalAlpha = clamp((0.5 + 0.4 * opulse) * (1 - 0.3 * sc) * (1 - 0.3 * odep) * (1 + 1.1 * oik), 0, 1);
         ctx.drawImage(os, e.sx - od * 1.6 / 2, e.sy - od * 1.6 / 2, od * 1.6, od * 1.6);
         ctx.globalAlpha = 1;
         ctx.drawImage(os, e.sx - od / 2, e.sy - od / 2, od, od);
@@ -727,18 +755,36 @@
     var gSpr = sprite(gc);
     for (var g = 0; g < TREE.garland.length; g++) {
       var gp = TREE.garland[g];
-      var goff = sc * gp.mag;
-      var gpr = proj(gp.x + gp.dx * goff, gp.y + gp.dy * goff, gp.z + gp.dz * goff);
+      var gik = introK(gp.id);
+      var goff = sc * gp.mag + gik * gp.im;
+      var gpr = proj(gp.x + gp.dx * goff, gp.y + gp.dy * goff + gik * 0.3, gp.z + gp.dz * goff);
+      var gdep = clamp((gpr.d + 1.3) / 2.6, 0, 1);
       var pulse = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(time * gp.speed + gp.phase), 2.2);
-      var gd = gp.r * 2 * S * gpr.s * (1 + 0.5 * pulse);
-      ctx.globalAlpha = (0.28 + 0.72 * pulse) * (1 - 0.35 * sc);
+      var gd = gp.r * 2 * S * gpr.s * (1 + 0.5 * pulse) * (1 + 0.6 * gik);
+      ctx.globalAlpha = clamp((0.28 + 0.72 * pulse) * (1 - 0.35 * sc) * (1 - 0.35 * gdep) * (1 + 0.9 * gik), 0, 1);
       ctx.drawImage(gSpr, gpr.sx - gd / 2, gpr.sy - gd / 2, gd, gd);
     }
 
-    /* 树顶星 */
+    /* 树顶星：汇聚到最后才点亮，并炸开一圈光 */
     ctx.globalCompositeOperation = 'lighter';
     var starP = proj(0, 1.36 + sc * 0.35, 0);
-    drawStar(starP.sx, starP.sy, S * 0.075 * starP.s * (1 + 0.1 * Math.sin(time * 2.3)), time * 0.25, 1 - 0.35 * sc);
+    var sIn = clamp((introProg - 0.55) / 0.45, 0, 1);
+    var sPop = 1 + 0.75 * Math.pow(1 - sIn, 3);
+    if (sIn > 0.995 && !introBooms) { introBooms = true; introBoom = 1; burstAt(starP.sx, starP.sy, 80); }
+    if (introBoom > 0) {
+      var br = S * (0.45 + 3.4 * (1 - introBoom));
+      var bgl = ctx.createRadialGradient(starP.sx, starP.sy, br * 0.5, starP.sx, starP.sy, br);
+      bgl.addColorStop(0, 'rgba(255,226,170,0)');
+      bgl.addColorStop(0.62, 'rgba(255,226,170,' + (0.20 * introBoom).toFixed(3) + ')');
+      bgl.addColorStop(1, 'rgba(255,200,120,0)');
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = bgl;
+      ctx.beginPath(); ctx.arc(starP.sx, starP.sy, br, 0, 6.283); ctx.fill();
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = 'rgba(255,236,190,' + (0.45 * introBoom * introBoom).toFixed(3) + ')';
+      ctx.beginPath(); ctx.arc(starP.sx, starP.sy, br * 0.88, 0, 6.283); ctx.stroke();
+    }
+    drawStar(starP.sx, starP.sy, S * 0.075 * starP.s * sPop * (1 + 0.1 * Math.sin(time * 2.3)), time * 0.25, sIn * 0.9 + 0.1);
 
     /* ---- 漂浮星尘 ---- */
     for (var du = 0; du < dust.length; du++) {
@@ -811,7 +857,7 @@
 
     ctx.save();
     ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = (0.66 + 0.34 * clamp((e.s - 0.8) / 0.45, 0, 1)) * (1 - 0.12 * scatterT);
+    ctx.globalAlpha = clamp((0.66 + 0.34 * clamp((e.s - 0.8) / 0.45, 0, 1)) * (1 - 0.12 * scatterT) * (1 - 0.9 * (e.ik || 0)), 0, 1);
     ctx.translate(e.sx, e.sy);
     ctx.rotate(e.rot);
     ctx.scale(hovered ? 1.09 : 1, hovered ? 1.09 : 1);
