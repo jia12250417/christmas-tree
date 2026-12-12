@@ -58,6 +58,27 @@
   }
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
 
+  /* ===== 手控预览 ===== */
+  .cam{
+    position:fixed;left:calc(14px + env(safe-area-inset-left));bottom:calc(14px + env(safe-area-inset-bottom));
+    width:172px;border-radius:14px;overflow:hidden;z-index:7;display:none;
+    border:1px solid rgba(255,255,255,.16);background:rgba(8,14,20,.55);
+    backdrop-filter:blur(8px);box-shadow:0 10px 30px rgba(0,0,0,.5);
+  }
+  .cam.on{display:block;}
+  .cam video{width:100%;display:block;transform:scaleX(-1);opacity:.92;}
+  .cam canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}
+  .cam .tag{
+    position:absolute;left:7px;top:7px;font-size:10px;letter-spacing:.12em;
+    padding:3px 8px;border-radius:99px;background:rgba(0,0,0,.5);color:#9ef7cf;
+  }
+  .cam .tag.wait{color:#ffe0a3;}
+  .cam .tag.off{color:#ffb4b4;}
+  .cam .tip{
+    position:absolute;left:0;right:0;bottom:0;padding:5px 8px;font-size:9.5px;letter-spacing:.06em;
+    color:rgba(255,255,255,.62);background:linear-gradient(0deg,rgba(0,0,0,.55),rgba(0,0,0,0));
+  }
+
   /* ===== 自定义面板 ===== */
   .panel{
     position:fixed;top:0;right:0;height:100%;width:340px;max-width:88vw;z-index:15;
@@ -139,12 +160,20 @@
   <div class="sub">2026 · <b>平安喜乐</b> · 愿你被温柔以待</div>
 </div>
 
-<div class="bottom"><div class="hint" id="hint">拖动旋转 · 点击炸开 · 点照片放大</div></div>
+<div class="bottom"><div class="hint" id="hint">拖动旋转 · 点击炸开 · 点照片放大 · ✋ 隔空手控</div></div>
 
 <div class="btns">
+  <div class="btn" id="handBtn" title="隔空手控">✋</div>
   <div class="btn" id="themeBtn" title="切换配色">🎨</div>
   <div class="btn" id="musicBtn" title="音乐">🔇</div>
   <div class="btn" id="setBtn" title="自定义">✎</div>
+</div>
+
+<div class="cam" id="cam">
+  <video id="camVideo" playsinline muted autoplay></video>
+  <canvas id="camCanvas"></canvas>
+  <div class="tag wait" id="camTag">启动中…</div>
+  <div class="tip">左右移动旋转 · 上下移动调视角 · 捏一下炸开</div>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -176,6 +205,7 @@
     <section>
       <h3><span>玩法</span></h3>
       <p class="note">拖动屏幕旋转圣诞树；点空白处，树炸成粒子；再点一下会重新聚拢；点树上的照片可以放大查看。</p>
+      <p class="note">点右下角 ✋ 打开隔空手控：把手举到摄像头前，左右移动旋转，上下移动调视角，拇指食指捏一下就炸开／聚拢。</p>
     </section>
   </div>
 </div>
@@ -440,7 +470,13 @@
     frameLoop.last = ts;
     time += dt;
 
-    if (!dragging) { angle += (autoSpeed + dragVel) * dt; dragVel *= 0.94; }
+    if (handDrive) {
+      angle += (handAngleTarget - angle) * Math.min(1, dt * 7);
+      tilt += (handTiltTarget - tilt) * Math.min(1, dt * 5);
+    } else if (!dragging) {
+      angle += (autoSpeed + dragVel) * dt;
+      dragVel *= 0.94;
+    }
     scatterT += (scatterTarget - scatterT) * clamp(dt * 3.4, 0, 1);
 
     var sc = scatterT;
@@ -974,6 +1010,188 @@
     setMusic('url', v, true);
     toast('已应用自定义音乐');
     if (!playing) startMusic();
+  });
+
+  /* ==================== 隔空手控（MediaPipe Hands） ==================== */
+  var HAND_CDN = 'https://fastly.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/';
+  var HAND_CONNECTIONS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
+                          [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+
+  var handOn = false, handsSolver = null, camStream = null, handRAF = 0, handSending = false;
+  var camVideo = document.getElementById('camVideo');
+  var camBox = document.getElementById('cam');
+  var camTag = document.getElementById('camTag');
+  var camCanvas = document.getElementById('camCanvas');
+  var camCtx = camCanvas.getContext('2d');
+
+  var handDrive = false;                 // 手在控制中
+  var handAngleTarget = 0, handTiltTarget = -0.10;
+  var handBaseAngle = 0, handBaseX = 0, handBaseY = 0, handBaseTilt = -0.10;
+  var handSeenAt = 0, handLostReset = 0;
+  var lastPinch = false, pinchCoolUntil = 0;
+  var handBtnEl = document.getElementById('handBtn');
+
+  function loadScriptOnce(src) {
+    return new Promise(function (resolve, reject) {
+      if (document.querySelector('script[data-src="' + src + '"]')) return resolve();
+      var s = document.createElement('script');
+      s.src = src; s.crossOrigin = 'anonymous'; s.async = true;
+      s.setAttribute('data-src', src);
+      s.onload = function () { resolve(); };
+      s.onerror = function () { reject(new Error('load fail ' + src)); };
+      document.head.appendChild(s);
+    });
+  }
+
+  function setTag(text, cls) {
+    camTag.textContent = text;
+    camTag.className = 'tag' + (cls ? ' ' + cls : '');
+  }
+
+  function startHand() {
+    setTag('启动中…', 'wait');
+    camBox.classList.add('on');
+
+    loadScriptOnce(HAND_CDN + 'hands.js').then(function () {
+      return navigator.mediaDevices.getUserMedia({
+        video: { width: 640, height: 480, facingMode: 'user' }, audio: false
+      });
+    }).then(function (stream) {
+      camStream = stream;
+      camVideo.srcObject = stream;
+      return camVideo.play().catch(function () {});
+    }).then(function () {
+      if (!window.Hands) throw new Error('Hands 未加载');
+      handsSolver = new window.Hands({ locateFile: function (f) { return HAND_CDN + f; } });
+      handsSolver.setOptions({
+        maxNumHands: 1, modelComplexity: 0,
+        minDetectionConfidence: 0.6, minTrackingConfidence: 0.55
+      });
+      handsSolver.onResults(onHandResults);
+      camCanvas.width = 320;
+      camCanvas.height = 240;
+      handOn = true;
+      handBtnEl.classList.add('on');
+      setTag('加载模型…', 'wait');
+      detectLoop();
+      toast('手放到镜头前：左右移动旋转，捏一下炸开');
+    }).catch(function (err) {
+      console.warn('[hand]', err);
+      stopHand(true);
+      var msg = /Permission|NotAllowed|denied/i.test(String(err && err.message || err))
+        ? '摄像头没有授权，手控没开起来'
+        : '手控启动失败（可能是网络或摄像头不可用）';
+      toast(msg + '，鼠标操作照常可用');
+    });
+  }
+
+  function detectLoop() {
+    if (!handOn) return;
+    if (camVideo.readyState >= 2 && !handSending) {
+      handSending = true;
+      handsSolver.send({ image: camVideo }).catch(function () {}).then(function () { handSending = false; });
+    }
+    handRAF = requestAnimationFrame(detectLoop);
+  }
+
+  function stopHand(silent) {
+    handOn = false;
+    handDrive = false;
+    cancelAnimationFrame(handRAF);
+    if (camStream) {
+      camStream.getTracks().forEach(function (t) { t.stop(); });
+      camStream = null;
+    }
+    camVideo.srcObject = null;
+    camBox.classList.remove('on');
+    handBtnEl.classList.remove('on');
+    if (handsSolver && handsSolver.close) { try { handsSolver.close(); } catch (e) {} }
+    handsSolver = null;
+    if (!silent) toast('手控已关闭');
+  }
+
+  function onHandResults(res) {
+    var w = camCanvas.width, h = camCanvas.height;
+    camCtx.clearRect(0, 0, w, h);
+    var lms = (res && res.multiHandLandmarks) || [];
+
+    if (!lms.length) {
+      if (performance.now() - handSeenAt > 700) {
+        handDrive = false;
+        setTag('没看到手', 'off');
+      }
+      return;
+    }
+
+    var lm = lms[0];
+    handSeenAt = performance.now();
+    setTag('手控中', '');
+
+    // 骨架（预览已镜像，画布坐标同样镜像）
+    camCtx.strokeStyle = 'rgba(158,247,207,.85)';
+    camCtx.lineWidth = 2;
+    for (var i = 0; i < HAND_CONNECTIONS.length; i++) {
+      var a = lm[HAND_CONNECTIONS[i][0]], b = lm[HAND_CONNECTIONS[i][1]];
+      camCtx.beginPath();
+      camCtx.moveTo((1 - a.x) * w, a.y * h);
+      camCtx.lineTo((1 - b.x) * w, b.y * h);
+      camCtx.stroke();
+    }
+    camCtx.fillStyle = 'rgba(255,255,255,.9)';
+    for (var j = 0; j < lm.length; j++) {
+      camCtx.beginPath();
+      camCtx.arc((1 - lm[j].x) * w, lm[j].y * h, 2.2, 0, 6.283);
+      camCtx.fill();
+    }
+
+    // 手势解析
+    var wrist = lm[0], mcp = lm[9];
+    var size = Math.hypot(mcp.x - wrist.x, mcp.y - wrist.y) || 0.001;
+    var pinchD = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) / size;
+    var px = 1 - (lm[0].x + lm[5].x + lm[9].x + lm[13].x + lm[17].x) / 5;
+    var py = (lm[0].y + lm[5].y + lm[9].y + lm[13].y + lm[17].y) / 5;
+
+    applyHand(px, py, pinchD, performance.now());
+  }
+
+  // 手势 → 动作（独立出来，方便自检）
+  function applyHand(px, py, pinchD, now) {
+    if (!handDrive) {
+      handDrive = true;
+      handBaseAngle = angle;
+      handBaseX = px;
+      handBaseY = py;
+      handBaseTilt = tilt;
+    }
+    handAngleTarget = handBaseAngle + (px - handBaseX) * -3.6;
+    handTiltTarget = clamp(handBaseTilt + (py - handBaseY) * 0.7, -0.55, 0.45);
+
+    var pinching = pinchD < 0.42;
+    if (pinching && !lastPinch && now > pinchCoolUntil) {
+      pinchCoolUntil = now + 700;
+      toggleScatter();
+    }
+    lastPinch = pinching;
+    handLostReset = now;
+  }
+
+  // 手离开太久 → 回到自由旋转
+  setInterval(function () {
+    if (handDrive && performance.now() - handLostReset > 1200) handDrive = false;
+  }, 500);
+
+  handBtnEl.addEventListener('click', function () {
+    if (handOn) { stopHand(); } else { startHand(); }
+  });
+
+  // 自检钩子：模拟手的位置与捏合
+  window.__xmasSim = function (px, py, pinch) {
+    applyHand(px, py, pinch === undefined ? 1 : pinch, performance.now());
+    return { angle: angle, scatter: scatterTarget, tilt: tilt };
+  };
+  window.addEventListener('xmas-sim', function (e) {
+    var d = e.detail || {};
+    applyHand(d.px, d.py, d.pinch === undefined ? 1 : d.pinch, performance.now());
   });
 
   /* ==================== 配色按钮 ==================== */
